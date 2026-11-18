@@ -184,7 +184,12 @@ point-of-sale daily close, and prints the results.
 | NetSuite scripts compile and every import resolves for NetSuite's loader | `npm run build` | No |
 | Generated script record XML is well formed and matches the manifest | Tests and `npm run sdf:check` | No |
 | NetSuite searches and record writes | Tests against simple N/* mocks only | No, but mocks accept wrong field ids |
+| Default field and column ids exist with the assumed meaning | Checked by hand against Oracle's Records Browser 2024.2 (status noted per field in `config.ts`) | No |
 | Field ids, required fields, and XML accepted by a real account | **Not yet verified** | **Yes** |
+
+Multi-Location Inventory accounts keep reorder point, preferred stock level and
+lead time per location (`locationreorderpoint` and similar), so override those
+columns there. OneWorld accounts must pass `subsidiaryId` when creating work orders.
 
 The last row is the gap. Before relying on the NetSuite adapter, run it once in
 a sandbox (see "Deploying to NetSuite").

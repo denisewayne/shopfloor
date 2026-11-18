@@ -7,6 +7,15 @@
  * Column labels on the left are what the adapter reads. Field and column IDs
  * on the right are NetSuite's. If your account stores lead time in a custom
  * field, change `leadtime: 'leadtime'` to `leadtime: 'custitem_lead_days'`.
+ *
+ * Verification status (checked against Oracle's SuiteScript Records Browser
+ * 2024.2, not against a live account):
+ *   CONFIRMED  = ID exists in the Records Browser with the meaning we assume.
+ *   CHECK      = ID exists, but behaviour depends on account setup.
+ *   ACCOUNT    = no standard field. You must supply your own.
+ * Item search:   https://system.netsuite.com/help/helpcenter/en_US/srbrowser/Browser2024_2/script/record/item.html
+ * Transaction:   https://system.netsuite.com/help/helpcenter/en_US/srbrowser/Browser2024_2/script/record/transaction.html
+ * Work order:    https://system.netsuite.com/help/helpcenter/en_US/srbrowser/Browser2024_2/script/record/workorder.html
  */
 
 export interface NetSuiteConfig {
@@ -37,7 +46,12 @@ export interface NetSuiteConfig {
   workOrder: {
     recordType: string;
     assemblyField: string;
-    sourceField: string;
+    /**
+     * Body field that receives `WorkOrderDraft.sourceId`. Null (the default)
+     * skips it. `createdfrom` exists on work orders but is normally set by
+     * NetSuite when a WO is created from a sales order, so we don't write it.
+     */
+    sourceField: string | null;
     defaults: Record<string, string | number | boolean>;
   };
   sales: {
@@ -53,19 +67,22 @@ export const defaultNetSuiteConfig: NetSuiteConfig = {
     savedSearchId: null,
     filters: [{ name: 'isinactive', operator: 'is', values: 'F' }],
     columns: {
-      name: 'itemid',
-      available: 'quantityavailable',
-      onorder: 'quantityonorder',
-      reorderpoint: 'reorderpoint',
-      preferred: 'preferredstocklevel',
-      leadtime: 'leadtime',
-      vendor: 'othervendor',
+      name: 'itemid', // CONFIRMED
+      available: 'quantityavailable', // CONFIRMED (all locations; use locationquantityavailable + an inventorylocation filter per site)
+      onorder: 'quantityonorder', // CONFIRMED
+      reorderpoint: 'reorderpoint', // CHECK: empty with Multi-Location Inventory, use locationreorderpoint
+      preferred: 'preferredstocklevel', // CHECK: same, use locationpreferredstocklevel
+      leadtime: 'leadtime', // CHECK: same, use locationleadtime
+      vendor: 'vendor', // CONFIRMED: "Preferred Vendor". `othervendor` would return one row per item vendor.
     },
   },
   purchaseOrder: { recordType: 'purchaseorder', defaults: {} },
-  workOrder: { recordType: 'workorder', assemblyField: 'assemblyitem', sourceField: 'createdfrom', defaults: {} },
+  // assemblyitem, quantity and subsidiary (OneWorld) are required on work orders. CONFIRMED
+  workOrder: { recordType: 'workorder', assemblyField: 'assemblyitem', sourceField: null, defaults: {} },
   sales: {
     recordType: 'cashsale',
+    // All CONFIRMED as transaction search columns. paymentmethod is a body field,
+    // so it repeats on every line. Results also depend on mainline/taxline filters.
     columns: { item: 'item', quantity: 'quantity', amount: 'amount', payment: 'paymentmethod' },
   },
 };
