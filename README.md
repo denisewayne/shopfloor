@@ -189,7 +189,7 @@ point-of-sale daily close, and prints the results.
 
 Multi-Location Inventory accounts keep reorder point, preferred stock level and
 lead time per location (`locationreorderpoint` and similar), so override those
-columns there. In OneWorld accounts the adapter rejects work orders without `subsidiaryId`.
+columns there. OneWorld accounts must pass `subsidiaryId` when creating work orders.
 
 The last row is the gap. Before relying on the NetSuite adapter, run it once in
 a sandbox (see "Deploying to NetSuite").

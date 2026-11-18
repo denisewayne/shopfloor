@@ -9,7 +9,6 @@ import { ValidationError } from '../../../core/errors';
 import { ValidationError as NsValidationError, ShopfloorError } from '../../utils/errors';
 import { _setMockResults } from '../../../../test/__mocks__/N/search';
 import { _clearLogs } from '../../../../test/__mocks__/N/log';
-import { _setFeature } from '../../../../test/__mocks__/N/runtime';
 
 beforeEach(() => {
   _clearLogs();
@@ -56,17 +55,6 @@ describe('NetSuiteBackend', () => {
     expect(ns.createWorkOrder({ assemblyId: '5', quantity: 10, sourceId: '77' })).toMatch(/^\d+$/);
     expect(() => ns.createWorkOrder({ assemblyId: '5', quantity: 0 })).toThrow(ValidationError);
     expect(() => ns.createPurchaseOrder({ vendorId: '1', lines: [] })).toThrow(ValidationError);
-  });
-
-  it('requires a subsidiary on work orders only in OneWorld accounts', () => {
-    const ns = new NetSuiteBackend();
-    _setFeature('SUBSIDIARIES', true);
-    try {
-      expect(() => ns.createWorkOrder({ assemblyId: '5', quantity: 1 })).toThrow(ValidationError);
-      expect(ns.createWorkOrder({ assemblyId: '5', quantity: 1, subsidiaryId: '2' })).toMatch(/^\d+$/);
-    } finally {
-      _setFeature('SUBSIDIARIES', false);
-    }
   });
 
   it('counts distinct transactions in sales', () => {

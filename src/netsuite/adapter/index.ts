@@ -20,7 +20,6 @@ import { Fields, Sublists } from '../constants/index';
 import { SearchResultRow } from '../types/index';
 import { runSavedSearch, runSearch } from '../utils/search';
 import { Logger as NsLog } from '../utils/logger';
-import * as runtime from 'N/runtime';
 import { NetSuiteConfig, defaultNetSuiteConfig } from './config';
 
 export { NetSuiteConfig, defaultNetSuiteConfig, makeNetSuiteConfig } from './config';
@@ -96,10 +95,6 @@ export class NetSuiteBackend implements StockSource, PurchaseOrderWriter, WorkOr
   createWorkOrder(draft: WorkOrderDraft): Id {
     if (!draft.assemblyId) throw new ValidationError('Assembly is required', 'assemblyId');
     if (!(draft.quantity > 0)) throw new ValidationError('Quantity must be positive', 'quantity');
-    // subsidiary is required on work orders, but only exists in OneWorld accounts.
-    if (!draft.subsidiaryId && runtime.isFeatureInEffect({ feature: 'SUBSIDIARIES' })) {
-      throw new ValidationError('Subsidiary is required in OneWorld accounts', 'subsidiaryId');
-    }
 
     const wo = this.config.workOrder;
     const body: FieldMapping[] = [
