@@ -30,6 +30,41 @@ Express server, no package runtime, no Docker container. The N/* modules
 (N/record, N/search, N/log, N/runtime, etc.) are injected by the NetSuite
 platform at execution time.
 
+## Manufacturing Model (design / machine / assemble)
+
+Profiles (`src/core/profiles/index.ts`): `general`, `manufacturing`,
+`machining`, `assembly`, `engineer-to-order`, `retail`. Each production profile
+carries `production.strategy`, `requireReleasedRevision`, `tracking`, and
+`capacityHorizonDays`, plus optional `itemClasses` overrides.
+
+- **Item classes**: `machined | assembly | purchased | raw | engineered`.
+  Always read rules through `resolveItemProfile(profile, itemClass)` when
+  working on a specific item. Never branch on profile id in services.
+- **Sourcing**: `make | buy | outsource`. Outsource = outside processing
+  (anodize, heat treat, plating): it becomes a purchase order with a memo.
+
+Domain modules (pure, all exported from `core/domain/index`):
+
+| File | What it does |
+|---|---|
+| `domain/bom.ts` | `explodeMultiLevel` (netting, low-level codes, cycle + depth guard), `splitMakeBuy`, bar stock `partsPerBar` / `barsRequired` / `barDrop` |
+| `domain/routing.ts` | `WorkCenter`, `Routing`, `planOperations` (scrap cascades backwards), `routingLeadTimeDays`, `loadByWorkCenter` |
+| `domain/engineering.ts` | Revisions + ECOs: `currentReleasedRevision`, `assertBuildable`, `nextRevision` (Z -> AA), `applyEco` |
+| `domain/traceability.ts` | `assignSerials`, `allocateLots` (FIFO/FEFO), `buildGenealogy`, `whereUsed` for recalls |
+| `domain/production.ts` | Original single-level build sizing (still used by `ProductionService`) |
+
+Service: `services/JobPlanningService.ts` chains them:
+revision gate -> BOM -> make/buy split -> routings -> capacity -> tracking
+numbers -> work orders + POs. Dry run by default. Purchased material is topped
+up when routing scrap or batch rounding makes a work order start more units.
+`WorkOrderDraft` gained optional `revision` and `trackingNumbers`; the
+NetSuite adapter ignores them for now (mapping to NetSuite revisions,
+manufacturing routings and inventory detail is the next step).
+
+Demo: `npm run demo` section 3 plans a 3-pump engineer-to-order job.
+Tests: `core/domain/__tests__/{bom,routing,engineering,traceability}.test.ts`,
+`core/services/__tests__/JobPlanningService.test.ts`.
+
 ## Architecture Rules
 
 ### Layer Discipline (mandatory)
@@ -85,9 +120,9 @@ saved in afterSubmit — re-throwing just creates noise.
 
 ```
 src/core/profiles/index.ts          — Business profiles (plain data)
-src/core/domain/*.ts                — Pure business math
+src/core/domain/*.ts                — Pure business math (inventory, production, bom, routing, engineering, traceability, retail)
 src/core/ports/index.ts             — Interfaces a back end implements
-src/core/services/*.ts              — Platform-agnostic orchestration
+src/core/services/*.ts              — Platform-agnostic orchestration (Inventory, Production, JobPlanning, Retail)
 src/core/adapters/memory/index.ts   — In-memory backend (tests, demos)
 src/core/errors.ts                  — ShopfloorError, ValidationError, NotFoundError
 src/netsuite/adapter/config.ts      — All NetSuite record types, field ids, columns
