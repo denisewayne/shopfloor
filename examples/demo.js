@@ -8,6 +8,9 @@
 const {
   getProfile,
   InventoryService,
+  JobPlanningService,
+  partsPerBar,
+  barsRequired,
   MemoryBackend,
   ProductionService,
   RetailService,
@@ -57,7 +60,57 @@ console.log(`  Build quantity: ${build.buildQuantity} (98 net, 3% scrap, batches
 console.log(`  Work order: ${build.workOrderId}`);
 for (const s of build.shortages) console.log(`  Short: ${s.itemId} needs ${s.required}, have ${s.available}`);
 
-// ─── 3. Retail: close the day ──────────────────────────────────
+// ─── 3. Engineer-to-order: design, machine, assemble one job ────
+line('Engineer-to-order: plan customer job J100 (3 pumps)');
+const jobShop = new MemoryBackend();
+const jobs = new JobPlanningService({ workOrders: jobShop, purchaseOrders: jobShop }, getProfile('engineer-to-order'));
+const plan = jobs.planJob(
+  {
+    jobId: 'J100',
+    itemId: 'PUMP',
+    quantity: 3,
+    date: '2026-12-01',
+    library: {
+      PUMP: { itemId: 'PUMP', sourcing: 'make', lines: [{ itemId: 'HOUSING', quantityPer: 1 }, { itemId: 'BEARING', quantityPer: 2 }, { itemId: 'COAT', quantityPer: 1 }] },
+      HOUSING: { itemId: 'HOUSING', sourcing: 'make', lines: [{ itemId: 'BAR-6061', quantityPer: 1 }] },
+      BEARING: { itemId: 'BEARING', sourcing: 'buy', vendorId: 'skf', lines: [] },
+      'BAR-6061': { itemId: 'BAR-6061', sourcing: 'buy', vendorId: 'metals-co', lines: [] },
+      COAT: { itemId: 'COAT', sourcing: 'outsource', vendorId: 'anodize-co', lines: [] },
+    },
+    itemClasses: { PUMP: 'engineered', HOUSING: 'machined', BEARING: 'purchased', 'BAR-6061': 'raw' },
+    routings: {
+      HOUSING: { itemId: 'HOUSING', revision: 'C', steps: [
+        { seq: 10, workCenterId: 'SAW', setupMinutes: 10, runMinutesPerUnit: 2 },
+        { seq: 20, workCenterId: 'CNC', setupMinutes: 60, runMinutesPerUnit: 30, scrapRate: 0.1 },
+      ] },
+      PUMP: { itemId: 'PUMP', steps: [{ seq: 10, workCenterId: 'ASSY', setupMinutes: 15, runMinutesPerUnit: 45 }] },
+    },
+    workCenters: [
+      { id: 'SAW', name: 'Saw', hoursPerDay: 8, efficiency: 1, costPerHour: 40 },
+      { id: 'CNC', name: 'CNC mill', hoursPerDay: 8, efficiency: 0.8, costPerHour: 120 },
+      { id: 'ASSY', name: 'Assembly bench', hoursPerDay: 8, efficiency: 1, costPerHour: 55 },
+    ],
+    revisions: [
+      { itemId: 'PUMP', revision: 'A', status: 'obsolete' },
+      { itemId: 'PUMP', revision: 'B', status: 'released', effectiveDate: '2026-06-01' },
+      { itemId: 'PUMP', revision: 'C', status: 'draft' },
+    ],
+  },
+  { dryRun: false }
+);
+console.log(`  Building revision ${plan.revision} (C is still draft)`);
+for (const w of plan.workOrders) {
+  console.log(`  ${w.id} L${w.level} ${w.itemId.padEnd(8)} build ${w.buildQty} [${w.itemClass}] ${w.leadTimeDays}d $${w.laborCost} tracking: ${w.trackingNumbers.join(', ')}`);
+  for (const o of w.operations) console.log(`      op ${o.seq} ${o.workCenterId.padEnd(4)} in ${o.inputQty} out ${o.outputQty}  ${o.totalHours}h`);
+}
+for (const p of plan.purchases) console.log(`  ${p.id} buy ${p.itemId} x${p.qty} from ${p.vendorId}`);
+for (const p of plan.outsource) console.log(`  ${p.id} outside process ${p.itemId} x${p.qty} at ${p.vendorId}`);
+console.log(`  Job lead time ~${plan.leadTimeDays} days, labor $${plan.laborCost}`);
+const bars = barsRequired(plan.workOrders[0].operations[0].inputQty, 144, 6, 0.125, 2);
+console.log(`  Bar stock: ${partsPerBar(144, 6, 0.125, 2)} housings per 12ft bar, ${bars} bar(s) needed`);
+for (const w of plan.warnings) console.log(`  ! ${w}`);
+
+// ─── 4. Retail: close the day ──────────────────────────────────
 line('Retail: daily close');
 const cafe = new MemoryBackend({
   sales: [

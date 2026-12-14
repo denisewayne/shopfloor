@@ -148,6 +148,19 @@ export class JobPlanningService {
     const purchases = split.purchases.map((p) => ({ ...p, id: null as Id | null }));
     const outsource = split.outsource.map((p) => ({ ...p, id: null as Id | null }));
 
+    // Batch rounding and routing scrap mean a work order starts more units than
+    // the BOM net. Top up the bought/outsourced material its first op consumes.
+    const bought = new Map([...purchases, ...outsource].map((p) => [p.itemId, p]));
+    for (const w of workOrders) {
+      const starts = w.operations[0]?.inputQty ?? w.buildQty;
+      const extra = starts - w.qty;
+      if (extra <= 0) continue;
+      for (const line of req.library[w.itemId]?.lines ?? []) {
+        const target = bought.get(line.itemId);
+        if (target) target.qty = Math.ceil(target.qty + extra * line.quantityPer * (1 + (line.scrapRate ?? 0)) - 1e-9);
+      }
+    }
+
     if (!dryRun) {
       for (const w of workOrders) {
         w.id = this.deps.workOrders.createWorkOrder({
