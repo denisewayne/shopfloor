@@ -5,4 +5,3 @@ export * from './routing';
 export * from './engineering';
 export * from './traceability';
 export * from './bom';
-export * from './bom';
