@@ -1,4 +1,4 @@
-import { getProfile, PROFILES } from '../index';
+import { getProfile, PROFILES, resolveItemProfile } from '../index';
 
 describe('business profiles', () => {
   it('falls back to general for unknown or empty ids', () => {
@@ -17,5 +17,23 @@ describe('business profiles', () => {
       expect(p.production.scrapRate).toBeGreaterThanOrEqual(0);
       expect(p.production.scrapRate).toBeLessThan(1);
     }
+  });
+
+  it('ships design/machine/assemble profiles', () => {
+    expect(getProfile('machining').production.strategy).toBe('make-to-order');
+    expect(getProfile('assembly').production.tracking).toBe('serial');
+    expect(getProfile('engineer-to-order').production.strategy).toBe('engineer-to-order');
+  });
+
+  it('resolves item-class overrides', () => {
+    const mfg = getProfile('manufacturing');
+    const machined = resolveItemProfile(mfg, 'machined');
+    expect(machined.sourcing).toBe('make');
+    expect(machined.production.batchMultiple).toBe(1);
+    expect(machined.production.capacityHorizonDays).toBe(10);
+    expect(resolveItemProfile(mfg, 'purchased').sourcing).toBe('buy');
+    expect(resolveItemProfile(getProfile('assembly'), 'machined').sourcing).toBe('buy');
+    expect(resolveItemProfile(getProfile('retail')).sourcing).toBe('buy');
+    expect(resolveItemProfile(mfg).production).toEqual(mfg.production);
   });
 });
