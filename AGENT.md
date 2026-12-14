@@ -30,6 +30,34 @@ Express server, no package runtime, no Docker container. The N/* modules
 (N/record, N/search, N/log, N/runtime, etc.) are injected by the NetSuite
 platform at execution time.
 
+## Agent Roles and Ownership
+
+Maintenance is split across agents by layer. `agent/ownership.json` is the
+source of truth (prefix match, longest prefix wins). Every tracked file must
+have an owner: `npm run agent:validate` fails otherwise.
+
+| Role | Owns | Must pass before handing off |
+|---|---|---|
+| `lead` | `core/services`, `core/ports`, `core/adapters`, barrels (`core/index.ts`, `core/domain/index.ts`), `errors.ts`, `deploy/manifest.ts`, `examples/`, `package.json` | `npm test`, `npm run demo`, `npm run build` |
+| `core` | `core/domain`, `core/profiles` | domain tests, `npx tsc -p tsconfig.core.json --noEmit` |
+| `netsuite` | `src/netsuite/**` (except `manifest.ts`), `test/__mocks__` | adapter tests, `npm run build` (AMD check) |
+| `deploy` | `suitecloud/`, `.github/`, `scripts/`, generated `build/` `dist/` `coverage/` | `npm run sdf:check` |
+| `docs` | `AGENT.md`, `README.md` | docs match exported APIs and profiles |
+| `harness` | `agent/`, tsconfig/jest/eslint config | `npm run agent:validate` |
+
+Rules:
+1. **Stay in your lane.** Before handing off run
+   `npm run agent:owners -- <role> [baseRef]`. It fails if your branch touches
+   files another role owns. `npm run agent:owners` lists roles.
+2. **Shared files go through the lead.** Need a new port field, barrel export,
+   or script parameter? Ask the lead instead of editing it.
+3. **Contracts first.** The lead defines types/signatures, then `core` and
+   `netsuite` work in parallel against them.
+4. **One branch / PR per agent**, merged by the lead after CI passes.
+5. **Sandbox only.** Agents may deploy to the sandbox Environment. Production
+   deploys need a human approval in GitHub Environments.
+6. **After any merge** the `docs` agent updates this file.
+
 ## Manufacturing Model (design / machine / assemble)
 
 Profiles (`src/core/profiles/index.ts`): `general`, `manufacturing`,
@@ -191,6 +219,8 @@ src/**/__tests__/*.test.ts          — Co-located tests
 ## Build and Deploy
 
 ```sh
+npm run agent:validate            # conventions, core boundary, ownership coverage
+npm run agent:owners -- core      # did the core agent stay in its lane?
 npm run build      # tsc -> build/ (AMD .js) + AMD import check
 npm test           # Jest with N/* mocks
 npm run lint       # ESLint (includes the core boundary rule)

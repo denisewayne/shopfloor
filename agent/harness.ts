@@ -17,10 +17,12 @@
  *   npx ts-node agent/harness.ts scaffold script userevent item_fulfillment
  *   npx ts-node agent/harness.ts validate
  *   npx ts-node agent/harness.ts context <filepath>
+ *   npx ts-node agent/harness.ts owners <role> [baseRef]
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { execSync } from 'child_process';
 
 // ─── CLI Entry ───────────────────────────────────────────────────
 
@@ -30,6 +32,7 @@ const commands: Record<string, (args: string[]) => void> = {
   scaffold,
   validate,
   context,
+  owners,
   help: showHelp,
 };
 
@@ -199,6 +202,7 @@ function validate(): void {
   errors += checkGovernanceGuards();
   errors += checkBarrelExports();
   errors += checkCoreIsPlatformFree();
+  errors += checkOwnershipCoverage();
 
   console.log('');
   if (errors === 0) {
@@ -370,6 +374,69 @@ function checkCoreIsPlatformFree(): number {
   }
   if (errors === 0) console.log('  ✓ Core: src/core has no NetSuite imports');
   return errors;
+}
+
+// ─── Ownership ───────────────────────────────────────────────────
+
+interface OwnershipMap {
+  roles: Record<string, { description: string; paths: string[] }>;
+}
+
+function loadOwnership(): OwnershipMap {
+  return JSON.parse(fs.readFileSync('agent/ownership.json', 'utf-8')) as OwnershipMap;
+}
+
+/** Role owning a file: longest matching prefix wins. Null if unowned. */
+function ownerOf(file: string, map: OwnershipMap): string | null {
+  let best: { role: string; len: number } | null = null;
+  for (const [role, def] of Object.entries(map.roles)) {
+    for (const p of def.paths) {
+      const hit = p.endsWith('/') ? file.startsWith(p) : file === p;
+      if (hit && (!best || p.length > best.len)) best = { role, len: p.length };
+    }
+  }
+  return best ? best.role : null;
+}
+
+function git(cmd: string): string[] {
+  return execSync(`git ${cmd}`, { encoding: 'utf-8' }).split('\n').map((l) => l.trim()).filter(Boolean);
+}
+
+/** Every tracked file must have an owner so no change goes unreviewed. */
+function checkOwnershipCoverage(): number {
+  if (!fs.existsSync('agent/ownership.json')) return 0;
+  const map = loadOwnership();
+  const unowned = git('ls-files').filter((f) => !ownerOf(f, map));
+  for (const f of unowned) console.log(`  OWNER ${f} has no owner in agent/ownership.json`);
+  if (unowned.length === 0) console.log('  ✓ Ownership: every tracked file has an owning agent');
+  return unowned.length;
+}
+
+/**
+ * Fail if `role` changed files it does not own, compared with `baseRef`
+ * (default main) plus uncommitted and untracked work.
+ */
+function owners(args: string[]): void {
+  const [role, base = 'main'] = args;
+  const map = loadOwnership();
+  if (!role || !map.roles[role]) {
+    console.log(`Roles: ${Object.keys(map.roles).join(', ')}`);
+    if (role) process.exit(1);
+    for (const [r, d] of Object.entries(map.roles)) console.log(`  ${r.padEnd(9)} ${d.description}\n            ${d.paths.join(', ')}`);
+    return;
+  }
+  const changed = new Set([
+    ...git(`diff --name-only ${base}...HEAD`),
+    ...git('diff --name-only HEAD'),
+    ...git('ls-files --others --exclude-standard'),
+  ]);
+  const outside = [...changed].filter((f) => ownerOf(f, map) !== role);
+  for (const f of outside) console.log(`  ✗ ${f} belongs to ${ownerOf(f, map) ?? 'nobody'}`);
+  if (outside.length) {
+    console.log(`\n${outside.length} file(s) outside the ${role} lane. Ask the owner (shared files: lead) to make these changes.`);
+    process.exit(1);
+  }
+  console.log(`✓ ${changed.size} changed file(s), all owned by ${role}`);
 }
 
 // ─── Context ─────────────────────────────────────────────────────
@@ -736,6 +803,9 @@ Commands:
   validate                               Run all framework convention checks
                                          (JSDoc tags, naming, layer discipline,
                                           governance guards, barrel exports)
+
+  owners [role] [baseRef]                List roles, or fail if changes since baseRef
+                                         (default main) touch files the role does not own
 
   context [file...]                      Output AGENT.md + types + constants
                                          (+ optional extra files) for agent context

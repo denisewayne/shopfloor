@@ -1,0 +1,40 @@
+{
+  "$comment": "Which agent owns which paths. Prefix match, longest prefix wins. Shared files (barrels, ports, manifest) belong to the lead. Check with: npm run agent:owners -- <role> [baseRef]",
+  "roles": {
+    "lead": {
+      "description": "Services and ports. Integrator. Owns shared files and merges other agents' work.",
+      "paths": [
+        "src/core/services/",
+        "src/core/ports/",
+        "src/core/adapters/",
+        "src/core/index.ts",
+        "src/core/errors.ts",
+        "src/core/domain/index.ts",
+        "src/netsuite/deploy/manifest.ts",
+        "examples/",
+        "package.json",
+        "package-lock.json"
+      ]
+    },
+    "core": {
+      "description": "Pure domain math and business profiles.",
+      "paths": ["src/core/domain/", "src/core/profiles/"]
+    },
+    "netsuite": {
+      "description": "NetSuite adapter, DAOs, services, scripts, utils.",
+      "paths": ["src/netsuite/", "test/__mocks__/"]
+    },
+    "deploy": {
+      "description": "SDF objects, deploy scripts, CI workflows, generated build and coverage output.",
+      "paths": ["suitecloud/", ".github/", "scripts/", "coverage/", "dist/", "build/", "src/netsuite/deploy/__tests__/"]
+    },
+    "docs": {
+      "description": "Agent and human documentation.",
+      "paths": ["AGENT.md", "README.md", "LICENSE"]
+    },
+    "harness": {
+      "description": "Agent tooling and repo config. Lead approves changes.",
+      "paths": ["agent/", "jest.config.js", "tsconfig.json", "tsconfig.core.json", ".eslintrc.json", ".nvmrc", ".gitignore"]
+    }
+  }
+}
