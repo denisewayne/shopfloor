@@ -35,7 +35,7 @@ export interface ScriptSpec {
   params: Record<string, ParamSpec>;
 }
 
-const profileHelp = 'Business profile: general, manufacturing, or retail.';
+const profileHelp = 'Business profile: general, manufacturing, machining, assembly, engineer-to-order, or retail.';
 
 export const SCRIPTS = {
   inventoryReorder: {

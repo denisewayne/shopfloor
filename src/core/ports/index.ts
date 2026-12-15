@@ -43,6 +43,10 @@ export interface WorkOrderDraft {
   /** Sales order or other demand document this build is for. */
   sourceId?: Id;
   memo?: string;
+  /** Engineering revision being built (released revisions only). */
+  revision?: string;
+  /** Lot or serial numbers assigned up front, when the profile tracks them. */
+  trackingNumbers?: string[];
 }
 
 /** Creates production / work orders. Returns the new document id. */

@@ -101,16 +101,21 @@ All the business rules live in one plain-data file:
 script deployment has a **Business profile** parameter. Unknown or blank values
 fall back to `general`.
 
-| Setting | general | manufacturing | retail |
-|---|---|---|---|
-| Minimum order total | 0.01 | 50 | 0.01 |
-| Max lines per order | 500 | 500 | 200 |
-| Safety stock (days of demand) | 14 | 21 | 7 |
-| Default supplier lead time (days) | 7 | 14 | 5 |
-| Purchase pack size | 1 | 10 | 1 |
-| Build batch size / minimum | n/a | 10 / 10 | n/a |
-| Scrap allowance | n/a | 3% | n/a |
-| Cash drawer tolerance | n/a | n/a | 2.00 |
+| Setting | general | manufacturing | machining | assembly | engineer-to-order | retail |
+|---|---|---|---|---|---|---|
+| Minimum order total | 0.01 | 50 | 100 | 50 | 1000 | 0.01 |
+| Safety stock (days of demand) | 14 | 21 | 0 | 21 | 7 | 7 |
+| Build batch size / minimum | n/a | 10 / 10 | 1 / 1 | 5 / 5 | 1 / 1 | n/a |
+| Scrap allowance | n/a | 3% | 5% | 1% | 3% | n/a |
+| Strategy | n/a | make-to-stock | make-to-order | make-to-stock | engineer-to-order | n/a |
+| Finished-goods tracking | none | lot | lot | serial | serial | none |
+| Released revision required | no | yes | yes | yes | yes | no |
+| Capacity horizon (days) | n/a | 10 | 15 | 10 | 30 | n/a |
+
+Shops that design, machine *and* assemble also get **item-class rules**
+(`machined`, `assembly`, `purchased`, `raw`, `engineered`). `resolveItemProfile(profile, itemClass)`
+merges them in, so a machined bracket (batch of 1, 5% scrap, lot tracked) and a
+serialized assembly follow different rules inside the same job.
 
 Change the numbers, or copy a profile (say, `bakery` or `print-shop`) and add
 it to `PROFILES`.
@@ -139,6 +144,20 @@ Tick **Create purchase orders** on the deployment once the dry-run output looks 
 4. Explode the BOM and report component shortages (or refuse with `blockOnShortage`)
 
 Example: 100 ordered, 2 on hand, 3% scrap, batches of 10 gives a build of **110**.
+
+### Job planning (design, machine, assemble)
+`JobPlanningService.planJob()` plans a whole customer job in one call:
+
+1. **Revision gate**: build the current released revision, refuse draft/obsolete ones
+2. **Multi-level BOM**: explode every level, net against stock, catch cycles
+3. **Make / buy / outsource split**, deepest level first
+4. **Routings**: per-operation quantities with scrap cascading backwards, setup + run hours, labor cost
+5. **Capacity**: load per work center vs. the profile horizon, overloads flagged
+6. **Lot/serial numbers** assigned per item class
+7. Writes work orders and purchase orders (outside processing included) when `dryRun: false`
+
+Bar stock helpers (`partsPerBar`, `barsRequired`, `barDrop`) convert machined
+parts into raw material bars. `npm run demo` runs a full pump job end to end.
 
 ### Daily close-out (retail)
 `ss_daily_close.ts` (or the `closeDay` RESTlet action from a tablet at the
@@ -184,7 +203,12 @@ point-of-sale daily close, and prints the results.
 | NetSuite scripts compile and every import resolves for NetSuite's loader | `npm run build` | No |
 | Generated script record XML is well formed and matches the manifest | Tests and `npm run sdf:check` | No |
 | NetSuite searches and record writes | Tests against simple N/* mocks only | No, but mocks accept wrong field ids |
+| Default field and column ids exist with the assumed meaning | Checked by hand against Oracle's Records Browser 2024.2 (status noted per field in `config.ts`) | No |
 | Field ids, required fields, and XML accepted by a real account | **Not yet verified** | **Yes** |
+
+Multi-Location Inventory accounts keep reorder point, preferred stock level and
+lead time per location (`locationreorderpoint` and similar), so override those
+columns there. OneWorld accounts must pass `subsidiaryId` when creating work orders.
 
 The last row is the gap. Before relying on the NetSuite adapter, run it once in
 a sandbox (see "Deploying to NetSuite").
@@ -246,7 +270,8 @@ First run checklist in a sandbox:
 
 ## Not included (yet)
 
-Contributions welcome: adapters for other systems, lot/serial tracking,
+Contributions welcome: adapters for other systems, NetSuite mapping for
+routings/revisions/lot numbers (core only today), finite scheduling,
 multi-location transfers, a Suitelet dashboard for the daily close, and
 demand calculation from sales history.
 

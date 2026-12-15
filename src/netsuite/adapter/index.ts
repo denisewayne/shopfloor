@@ -104,7 +104,7 @@ export class NetSuiteBackend implements StockSource, PurchaseOrderWriter, WorkOr
     ];
     if (draft.subsidiaryId) body.push({ fieldId: Fields.SUBSIDIARY, value: Number(draft.subsidiaryId) });
     if (draft.locationId) body.push({ fieldId: Fields.LOCATION, value: Number(draft.locationId) });
-    if (draft.sourceId) body.push({ fieldId: wo.sourceField, value: Number(draft.sourceId) });
+    if (draft.sourceId && wo.sourceField) body.push({ fieldId: wo.sourceField, value: Number(draft.sourceId) });
     if (draft.memo) body.push({ fieldId: Fields.MEMO, value: draft.memo });
 
     return String(new RecordWriter(wo.recordType).write(body));

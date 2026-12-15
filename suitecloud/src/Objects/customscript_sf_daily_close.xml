@@ -12,10 +12,10 @@
       <checkspelling>F</checkspelling>
       <defaultchecked>F</defaultchecked>
       <defaultvalue>retail</defaultvalue>
-      <description>Business profile: general, manufacturing, or retail.</description>
+      <description>Business profile: general, manufacturing, machining, assembly, engineer-to-order, or retail.</description>
       <displaytype>NORMAL</displaytype>
       <fieldtype>TEXT</fieldtype>
-      <help>Business profile: general, manufacturing, or retail.</help>
+      <help>Business profile: general, manufacturing, machining, assembly, engineer-to-order, or retail.</help>
       <isformula>F</isformula>
       <ismandatory>F</ismandatory>
       <label>Business profile</label>

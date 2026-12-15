@@ -30,6 +30,69 @@ Express server, no package runtime, no Docker container. The N/* modules
 (N/record, N/search, N/log, N/runtime, etc.) are injected by the NetSuite
 platform at execution time.
 
+## Agent Roles and Ownership
+
+Maintenance is split across agents by layer. `agent/ownership.json` is the
+source of truth (prefix match, longest prefix wins). Every tracked file must
+have an owner: `npm run agent:validate` fails otherwise.
+
+| Role | Owns | Must pass before handing off |
+|---|---|---|
+| `lead` | `core/services`, `core/ports`, `core/adapters`, barrels (`core/index.ts`, `core/domain/index.ts`), `errors.ts`, `deploy/manifest.ts`, `examples/`, `package.json` | `npm test`, `npm run demo`, `npm run build` |
+| `core` | `core/domain`, `core/profiles` | domain tests, `npx tsc -p tsconfig.core.json --noEmit` |
+| `netsuite` | `src/netsuite/**` (except `manifest.ts`), `test/__mocks__` | adapter tests, `npm run build` (AMD check) |
+| `deploy` | `suitecloud/`, `.github/`, `scripts/`, generated `build/` `dist/` `coverage/` | `npm run sdf:check` |
+| `docs` | `AGENT.md`, `README.md` | docs match exported APIs and profiles |
+| `harness` | `agent/`, tsconfig/jest/eslint config | `npm run agent:validate` |
+
+Rules:
+1. **Stay in your lane.** Before handing off run
+   `npm run agent:owners -- <role> [baseRef]`. It fails if your branch touches
+   files another role owns. `npm run agent:owners` lists roles.
+2. **Shared files go through the lead.** Need a new port field, barrel export,
+   or script parameter? Ask the lead instead of editing it.
+3. **Contracts first.** The lead defines types/signatures, then `core` and
+   `netsuite` work in parallel against them.
+4. **One branch / PR per agent**, merged by the lead after CI passes.
+5. **Sandbox only.** Agents may deploy to the sandbox Environment. Production
+   deploys need a human approval in GitHub Environments.
+6. **After any merge** the `docs` agent updates this file.
+
+## Manufacturing Model (design / machine / assemble)
+
+Profiles (`src/core/profiles/index.ts`): `general`, `manufacturing`,
+`machining`, `assembly`, `engineer-to-order`, `retail`. Each production profile
+carries `production.strategy`, `requireReleasedRevision`, `tracking`, and
+`capacityHorizonDays`, plus optional `itemClasses` overrides.
+
+- **Item classes**: `machined | assembly | purchased | raw | engineered`.
+  Always read rules through `resolveItemProfile(profile, itemClass)` when
+  working on a specific item. Never branch on profile id in services.
+- **Sourcing**: `make | buy | outsource`. Outsource = outside processing
+  (anodize, heat treat, plating): it becomes a purchase order with a memo.
+
+Domain modules (pure, all exported from `core/domain/index`):
+
+| File | What it does |
+|---|---|
+| `domain/bom.ts` | `explodeMultiLevel` (netting, low-level codes, cycle + depth guard), `splitMakeBuy`, bar stock `partsPerBar` / `barsRequired` / `barDrop` |
+| `domain/routing.ts` | `WorkCenter`, `Routing`, `planOperations` (scrap cascades backwards), `routingLeadTimeDays`, `loadByWorkCenter` |
+| `domain/engineering.ts` | Revisions + ECOs: `currentReleasedRevision`, `assertBuildable`, `nextRevision` (Z -> AA), `applyEco` |
+| `domain/traceability.ts` | `assignSerials`, `allocateLots` (FIFO/FEFO), `buildGenealogy`, `whereUsed` for recalls |
+| `domain/production.ts` | Original single-level build sizing (still used by `ProductionService`) |
+
+Service: `services/JobPlanningService.ts` chains them:
+revision gate -> BOM -> make/buy split -> routings -> capacity -> tracking
+numbers -> work orders + POs. Dry run by default. Purchased material is topped
+up when routing scrap or batch rounding makes a work order start more units.
+`WorkOrderDraft` gained optional `revision` and `trackingNumbers`; the
+NetSuite adapter ignores them for now (mapping to NetSuite revisions,
+manufacturing routings and inventory detail is the next step).
+
+Demo: `npm run demo` section 3 plans a 3-pump engineer-to-order job.
+Tests: `core/domain/__tests__/{bom,routing,engineering,traceability}.test.ts`,
+`core/services/__tests__/JobPlanningService.test.ts`.
+
 ## Architecture Rules
 
 ### Layer Discipline (mandatory)
@@ -85,9 +148,9 @@ saved in afterSubmit — re-throwing just creates noise.
 
 ```
 src/core/profiles/index.ts          — Business profiles (plain data)
-src/core/domain/*.ts                — Pure business math
+src/core/domain/*.ts                — Pure business math (inventory, production, bom, routing, engineering, traceability, retail)
 src/core/ports/index.ts             — Interfaces a back end implements
-src/core/services/*.ts              — Platform-agnostic orchestration
+src/core/services/*.ts              — Platform-agnostic orchestration (Inventory, Production, JobPlanning, Retail)
 src/core/adapters/memory/index.ts   — In-memory backend (tests, demos)
 src/core/errors.ts                  — ShopfloorError, ValidationError, NotFoundError
 src/netsuite/adapter/config.ts      — All NetSuite record types, field ids, columns
@@ -156,6 +219,8 @@ src/**/__tests__/*.test.ts          — Co-located tests
 ## Build and Deploy
 
 ```sh
+npm run agent:validate            # conventions, core boundary, ownership coverage
+npm run agent:owners -- core      # did the core agent stay in its lane?
 npm run build      # tsc -> build/ (AMD .js) + AMD import check
 npm test           # Jest with N/* mocks
 npm run lint       # ESLint (includes the core boundary rule)
